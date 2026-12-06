@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "codex-bridge": {
+    "codex": {
       "command": "agy-codex-bridge",
       "args": ["serve"]
     }

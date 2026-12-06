@@ -14,7 +14,7 @@ agy plugin install .
 
 安装后，在 Antigravity 中调用 `/codex-delegate`，或从插件详情页选择示例提示词。
 
-发布到 npm 后，将仓库根目录 `mcp_config.json` 中 `codex-bridge` 的 `command` 改为 `"npx"`，将 `args` 改为 `["-y", "agy-codex-bridge", "serve"]`，并把该配置更新到 GitHub。这样可用下面的命令安装插件，Antigravity 启动 MCP 服务时会通过 npm 获取桥接程序。
+发布到 npm 后，将仓库根目录 `mcp_config.json` 中 `codex` 的 `command` 改为 `"npx"`，将 `args` 改为 `["-y", "agy-codex-bridge", "serve"]`，并把该配置更新到 GitHub。这样可用下面的命令安装插件，Antigravity 启动 MCP 服务时会通过 npm 获取桥接程序。
 
 ```bash
 agy plugin install https://github.com/mikeallen39/agy-codex-bridge

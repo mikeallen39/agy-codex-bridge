@@ -3,7 +3,7 @@ name: codex-delegate
 description: >-
   Plan coding and testing tasks for Codex CLI, follow their progress, and verify
   the resulting changes. Use for implementation, follow-up edits, and code
-  review when the codex-bridge tools are available.
+  review when the Codex bridge tools are available.
 ---
 
 # Delegate to Codex CLI
