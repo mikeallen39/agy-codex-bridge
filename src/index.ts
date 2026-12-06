@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+import { runDoctor } from "./cli/doctor.js";
+import { runInit } from "./cli/init.js";
+import { startMcpServer } from "./mcp/server.js";
+
+function printHelp(): void {
+  console.log(`agy-codex-bridge v0.1.0
+
+Usage:
+  agy-codex-bridge [command] [options]
+
+Commands:
+  serve            Start the MCP server over stdio (default)
+  init [--force]   Initialize .agents/mcp_config.json and collaboration rules
+  doctor           Verify local Node.js, Codex CLI, Git, and MCP config
+  help             Show this help message
+`);
+}
+
+async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+  const command = args[0] ?? "serve";
+
+  switch (command) {
+    case "serve":
+      await startMcpServer();
+      break;
+    case "init":
+      runInit({ force: args.includes("--force") });
+      break;
+    case "doctor":
+      process.exitCode = runDoctor();
+      break;
+    case "help":
+    case "--help":
+    case "-h":
+      printHelp();
+      break;
+    default:
+      console.error(`Unknown command: ${command}`);
+      printHelp();
+      process.exitCode = 1;
+  }
+}
+
+main().catch((err) => {
+  console.error("[agy-codex-bridge] Fatal error:", err);
+  process.exit(1);
+});

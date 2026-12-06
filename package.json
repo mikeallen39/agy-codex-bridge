@@ -1,0 +1,47 @@
+{
+  "name": "agy-codex-bridge",
+  "version": "0.1.0",
+  "description": "MCP orchestration bridge allowing Google Antigravity (Planner) to delegate coding and review tasks to OpenAI Codex CLI (Executor).",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "agy-codex-bridge": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/index.ts serve",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run typecheck && npm run test && npm run build"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "antigravity",
+    "codex",
+    "openai-codex",
+    "ai-agent",
+    "orchestration"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  }
+}

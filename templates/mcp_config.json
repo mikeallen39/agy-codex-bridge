@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "codex-bridge": {
+      "command": "npx",
+      "args": ["-y", "agy-codex-bridge", "serve"],
+      "env": {
+        "CODEX_BRIDGE_ALLOWED_ROOTS": ""
+      }
+    }
+  }
+}
