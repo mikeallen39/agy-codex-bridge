@@ -1,4 +1,5 @@
 import type {
+  CodexExecResult,
   CodexResumeRequest,
   CodexReviewRequest,
   CodexTaskRequest,
@@ -47,6 +48,7 @@ export function buildExecArgs(req: CodexTaskRequest): string[] {
     "--sandbox",
     sandbox,
     "--skip-git-repo-check",
+    "--json",
     "-c",
     `model_reasoning_effort=${reasoningEffort}`,
   ];
@@ -69,12 +71,14 @@ export function buildResumeArgs(req: CodexResumeRequest): string[] {
   return [
     "exec",
     "resume",
-    req.sessionId,
-    "--sandbox",
-    sandbox,
     "--skip-git-repo-check",
+    "--json",
+    "-c",
+    `sandbox_mode=${JSON.stringify(sandbox)}`,
     "-c",
     `model_reasoning_effort=${reasoningEffort}`,
+    "--",
+    req.sessionId,
     req.prompt.trim(),
   ];
 }
@@ -100,14 +104,7 @@ export function buildReviewArgs(req: CodexReviewRequest): string[] {
   return args;
 }
 
-export function formatExecResultForMcp(result: {
-  exitCode: number | null;
-  timedOut: boolean;
-  stdout: string;
-  stderr: string;
-  durationMs: number;
-  gitSummary: string;
-}): string {
+export function formatExecResultForMcp(result: CodexExecResult): string {
   const stderrLines = result.stderr.trim().split(/\r?\n/).filter(Boolean);
   const stderrTail = stderrLines.slice(-25).join("\n");
   const seconds = (result.durationMs / 1000).toFixed(1);
@@ -116,10 +113,24 @@ export function formatExecResultForMcp(result: {
     ? `TIMED OUT after ${seconds}s`
     : `Exit Code: ${result.exitCode ?? "null"} (${seconds}s)`;
 
-  return [
+  const sections = [
     `### Execution Status: ${statusLine}`,
+    ...(result.sessionId ? [`Session ID: ${result.sessionId}`] : []),
     `### Codex Output\n${result.stdout.trim() || "(no stdout)"}`,
+  ];
+  if (result.commands.length) {
+    const commands = result.commands.map(({ command, exit_code, status }) =>
+      `- ${JSON.stringify(command)} (exit ${exit_code ?? "unknown"}, ${status})`
+    );
+    sections.push(`### Observed Commands\n${commands.join("\n")}`);
+  }
+  if (result.changedFiles !== null) {
+    const files = result.changedFiles.map((file) => `- ${JSON.stringify(file)}`);
+    sections.push(`### Working Tree Changes During This Run\n${files.join("\n") || "(none)"}`);
+  }
+  sections.push(
     `### Git Workspace Summary\n${result.gitSummary}`,
-    `### Progress / Diagnostic Log (stderr tail)\n${stderrTail || "(none)"}`,
-  ].join("\n\n");
+    `### Progress / Diagnostic Log (stderr tail)\n${stderrTail || "(none)"}`
+  );
+  return sections.join("\n\n");
 }

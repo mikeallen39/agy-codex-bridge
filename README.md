@@ -2,9 +2,9 @@
 
 An open-source **MCP (Model Context Protocol) orchestration bridge** that lets **Google Antigravity** act as the high-level **Planner & Reviewer** while delegating concrete coding, refactoring, and testing subtasks to **OpenAI Codex CLI**.
 
-## 作为 Antigravity Plugin 安装
+## Install as an Antigravity plugin
 
-先安装 Node.js 20 或更高版本、Antigravity CLI（`agy`）和 Codex CLI，并通过 `codex login` 登录。在仓库根目录依次运行以下命令，构建并链接本地 MCP 命令、严格校验插件，然后安装到 Antigravity。
+Install Node.js 20 or newer, the Antigravity CLI (`agy`), and Codex CLI. Sign in with `codex login`. From the repository root, build and link the local MCP executable, validate the plugin, and install it.
 
 ```bash
 npm install && npm run build && npm link
@@ -12,9 +12,9 @@ agy plugin validate --strict .
 agy plugin install .
 ```
 
-安装后，在 Antigravity 中调用 `/codex-delegate`，或从插件详情页选择示例提示词。
+Open Antigravity and use `/codex-delegate`, or choose a starter prompt on the plugin details page.
 
-发布到 npm 后，将仓库根目录 `mcp_config.json` 中 `codex` 的 `command` 改为 `"npx"`，将 `args` 改为 `["-y", "agy-codex-bridge", "serve"]`，并把该配置更新到 GitHub。这样可用下面的命令安装插件，Antigravity 启动 MCP 服务时会通过 npm 获取桥接程序。
+After publishing the package to npm, change the `codex` server's `command` to `"npx"` and its `args` to `["-y", "agy-codex-bridge", "serve"]` in the root `mcp_config.json`. Push that configuration to GitHub to let Antigravity fetch the bridge from npm when it starts the server.
 
 ```bash
 agy plugin install https://github.com/mikeallen39/agy-codex-bridge
@@ -22,10 +22,10 @@ agy plugin install https://github.com/mikeallen39/agy-codex-bridge
 
 ## Why this exists
 
-Codex CLI already provides a built-in `codex mcp-server`, which is great for basic connectivity. `agy-codex-bridge` adds a structured **Planner -> Executor -> Verifier** workflow on top of `codex exec` and `codex review`:
+`agy-codex-bridge` connects Antigravity's planning and review workflow to local `codex exec` and `codex review` runs.
 
 - **Structured Task Handoff**: Passes task goal, target files, and acceptance criteria cleanly to Codex.
-- **Automatic Verification Context**: Automatically attaches `git status --short` and `git diff --stat` to every execution result so Antigravity can inspect changes immediately.
+- **Verification Evidence**: Reports exit codes for observed commands, Git-visible changes during each run, and a summary of the working tree.
 - **Sync & Async Execution**: Run quick subtasks synchronously (`run_codex_task`) or large refactors asynchronously (`start_codex_task` + `get_codex_task_status`).
 - **Session Resume & Review**: Supports `codex exec resume` (`resume_codex_task`) and `codex review` (`review_changes_with_codex`).
 - **Safety Guardrails**: Optional `CODEX_BRIDGE_ALLOWED_ROOTS` boundary enforcement with symlink resolution, plus zero credential handling (reuses your local `codex login` session).
@@ -85,10 +85,16 @@ Add to your project's `.agents/mcp_config.json` or global `~/.gemini/config/mcp_
 | `resume_codex_task` | Continue a previous non-ephemeral Codex session via `codex exec resume`. |
 | `review_changes_with_codex` | Run `codex review` against uncommitted changes, a base branch, or a commit SHA. |
 
+## Verify and continue a task
+
+Set `ephemeral` to `false` when you expect follow-up edits. Pass the returned `session_id` with the same workspace path to `resume_codex_task` when you ask Codex to address a review finding.
+
+Execution results include both readable output and structured MCP data. Use `commands` to check which shell commands Codex reported for a delegated or resumed task and their exit codes. Use `changed_files` to identify Git-visible working-tree and index changes under the requested directory between the start and end of a run. Paths are relative to the repository root. An empty array means the comparison found no changes. A `null` value means the bridge could not compare the Git state. Inspect the actual diff before accepting the work. Concurrent edits in the same directory can appear in `changed_files`.
+
 ## Environment Variables
 
 - `CODEX_BIN`: Override the path to the `codex` executable (default: `codex`).
-- `CODEX_BRIDGE_ALLOWED_ROOTS`: Comma/colon-separated list of allowed root directories. When set, any `cwd` outside these roots is rejected.
+- `CODEX_BRIDGE_ALLOWED_ROOTS`: List of allowed root directories. Separate paths with commas, semicolons on Windows, or colons on macOS and Linux. When set, the bridge rejects any `cwd` outside these roots.
 
 ## Security Notes
 

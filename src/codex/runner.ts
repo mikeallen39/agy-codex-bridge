@@ -1,11 +1,13 @@
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
-import { collectGitSummary } from "../git/diff.js";
+import { createInterface } from "node:readline";
+import { captureWorkingTree, collectGitSummary, compareWorkingTrees } from "../git/diff.js";
 import {
   buildExecArgs,
   buildResumeArgs,
   buildReviewArgs,
 } from "./adapter.js";
+import { CodexEventReader } from "./events.js";
 import type {
   AsyncCodexJob,
   CodexExecResult,
@@ -29,6 +31,7 @@ export async function runCodexCommand(
   timeoutSec: number = DEFAULT_TIMEOUT_SEC,
   codexBin: string = process.env.CODEX_BIN || "codex"
 ): Promise<CodexExecResult> {
+  const before = await captureWorkingTree(cwd);
   const startedAt = Date.now();
 
   return new Promise<CodexExecResult>((resolve, reject) => {
@@ -52,12 +55,19 @@ export async function runCodexCommand(
       }, 5_000).unref();
     }, timeoutSec * 1000);
 
-    child.stdout.on("data", (data: Buffer) => {
-      stdout = appendBounded(stdout, data.toString("utf8"));
-    });
-
-    child.stderr.on("data", (data: Buffer) => {
-      stderr = appendBounded(stderr, data.toString("utf8"));
+    const events = args[0] === "exec" && args.includes("--json") ? new CodexEventReader() : null;
+    if (events) {
+      const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
+      lines.on("line", (line) => {
+        if (!events.read(line)) stdout = appendBounded(stdout, `${line}\n`);
+      });
+    } else {
+      child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+        stdout = appendBounded(stdout, chunk);
+      });
+    }
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+      stderr = appendBounded(stderr, chunk);
     });
 
     child.on("error", (err) => {
@@ -68,15 +78,23 @@ export async function runCodexCommand(
     child.on("close", async (code) => {
       clearTimeout(timer);
       const durationMs = Date.now() - startedAt;
-      const gitSummary = await collectGitSummary(cwd);
+      const [gitSummary, after] = await Promise.all([
+        collectGitSummary(cwd),
+        captureWorkingTree(cwd),
+      ]);
       resolve({
         exitCode: code,
         timedOut,
-        stdout,
-        stderr,
+        stdout: appendBounded(stdout, events?.finalMessage ?? ""),
+        stderr: events?.lastError ? appendBounded(stderr, `\n${events.lastError}`) : stderr,
         durationMs,
         gitSummary,
         command: [codexBin, ...args],
+        sessionId: args[1] === "resume" || !args.includes("--ephemeral")
+          ? events?.sessionId ?? null
+          : null,
+        commands: events?.commands ?? [],
+        changedFiles: compareWorkingTrees(before, after),
       });
     });
   });

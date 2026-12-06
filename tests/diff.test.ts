@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { collectGitSummary } from "../src/git/diff.js";
+import { captureWorkingTree, collectGitSummary, compareWorkingTrees } from "../src/git/diff.js";
 
 const tempDirs: string[] = [];
 
@@ -34,4 +34,35 @@ describe("collectGitSummary", () => {
     const summary = await collectGitSummary(dir);
     expect(summary).toContain("hello.txt");
   });
+});
+
+it("reports changes during the run, including further edits to dirty files", async () => {
+  const dir = makeTempDir();
+  execFileSync("git", ["init"], { cwd: dir, stdio: "ignore" });
+  const changed = path.join(dir, "already dirty.txt");
+  fs.writeFileSync(changed, "first version\n");
+  execFileSync("git", ["add", "--", "already dirty.txt"], { cwd: dir });
+  fs.writeFileSync(changed, "unstaged before\n");
+  fs.writeFileSync(path.join(dir, "untouched.txt"), "an existing edit\n");
+  const before = await captureWorkingTree(dir);
+
+  fs.writeFileSync(changed, "unstaged after\n");
+  fs.writeFileSync(path.join(dir, "new file.txt"), "a task edit\n");
+  const after = await captureWorkingTree(dir);
+
+  expect(compareWorkingTrees(before, after)).toEqual(["already dirty.txt", "new file.txt"]);
+});
+
+it("scopes task changes to the requested directory inside a repository", async () => {
+  const dir = makeTempDir();
+  execFileSync("git", ["init"], { cwd: dir, stdio: "ignore" });
+  const taskDir = path.join(dir, "task folder");
+  fs.mkdirSync(taskDir);
+  const before = await captureWorkingTree(taskDir);
+
+  fs.writeFileSync(path.join(dir, "outside.txt"), "a separate edit\n");
+  fs.writeFileSync(path.join(taskDir, "inside.txt"), "a task edit\n");
+  const after = await captureWorkingTree(taskDir);
+
+  expect(compareWorkingTrees(before, after)).toEqual(["task folder/inside.txt"]);
 });

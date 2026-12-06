@@ -31,11 +31,12 @@ describe("codex adapter", () => {
       ephemeral: true,
     });
 
-    expect(args.slice(0, 7)).toEqual([
+    expect(args.slice(0, 8)).toEqual([
       "exec",
       "--sandbox",
       "workspace-write",
       "--skip-git-repo-check",
+      "--json",
       "-c",
       "model_reasoning_effort=high",
       "--ephemeral",
@@ -53,12 +54,14 @@ describe("codex adapter", () => {
     expect(args).toEqual([
       "exec",
       "resume",
-      "sess_123",
-      "--sandbox",
-      "workspace-write",
       "--skip-git-repo-check",
+      "--json",
+      "-c",
+      'sandbox_mode="workspace-write"',
       "-c",
       "model_reasoning_effort=medium",
+      "--",
+      "sess_123",
       "Also add edge case tests",
     ]);
   });

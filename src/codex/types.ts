@@ -37,6 +37,15 @@ export interface CodexExecResult {
   durationMs: number;
   gitSummary: string;
   command: string[];
+  sessionId: string | null;
+  commands: CodexCommandEvidence[];
+  changedFiles: string[] | null;
+}
+
+export interface CodexCommandEvidence {
+  command: string;
+  exit_code: number | null;
+  status: "completed" | "failed" | "declined";
 }
 
 export type AsyncJobStatus = "running" | "completed" | "failed" | "timed_out";

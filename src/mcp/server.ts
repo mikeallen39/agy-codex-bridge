@@ -3,10 +3,26 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { formatExecResultForMcp } from "../codex/adapter.js";
 import { CodexJobManager } from "../codex/runner.js";
+import type { CodexExecResult } from "../codex/types.js";
 import {
   parseAllowedRootsFromEnv,
   validateWorkingDirectory,
 } from "../security/guard.js";
+
+function executionResponse(result: CodexExecResult) {
+  return {
+    content: [{ type: "text" as const, text: formatExecResultForMcp(result) }],
+    structuredContent: {
+      exit_code: result.exitCode,
+      timed_out: result.timedOut,
+      duration_ms: result.durationMs,
+      session_id: result.sessionId,
+      commands: result.commands,
+      changed_files: result.changedFiles,
+    },
+    isError: result.timedOut || result.exitCode !== 0,
+  };
+}
 
 export async function startMcpServer(): Promise<void> {
   const allowedRoots = parseAllowedRootsFromEnv(
@@ -67,10 +83,7 @@ export async function startMcpServer(): Promise<void> {
           timeoutSec: params.timeout_sec,
         });
 
-        return {
-          content: [{ type: "text", text: formatExecResultForMcp(result) }],
-          isError: result.timedOut || result.exitCode !== 0,
-        };
+        return executionResponse(result);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         return {
@@ -168,12 +181,15 @@ export async function startMcpServer(): Promise<void> {
         };
       }
 
-      const formatted = job.result
-        ? formatExecResultForMcp(job.result)
-        : `Job ${job.id} finished with status: ${job.status}`;
-
+      if (job.result) {
+        const response = executionResponse(job.result);
+        return {
+          ...response,
+          structuredContent: { ...response.structuredContent, job_id: job.id, status: job.status },
+        };
+      }
       return {
-        content: [{ type: "text", text: formatted }],
+        content: [{ type: "text", text: `Job ${job.id} finished with status: ${job.status}` }],
         isError: job.status !== "completed",
       };
     }
@@ -202,10 +218,7 @@ export async function startMcpServer(): Promise<void> {
           timeoutSec: params.timeout_sec,
         });
 
-        return {
-          content: [{ type: "text", text: formatExecResultForMcp(result) }],
-          isError: result.timedOut || result.exitCode !== 0,
-        };
+        return executionResponse(result);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         return {
@@ -235,10 +248,7 @@ export async function startMcpServer(): Promise<void> {
           title: params.title,
         });
 
-        return {
-          content: [{ type: "text", text: formatExecResultForMcp(result) }],
-          isError: result.timedOut || result.exitCode !== 0,
-        };
+        return executionResponse(result);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         return {
