@@ -4,17 +4,40 @@ An open-source **MCP (Model Context Protocol) orchestration bridge** that lets *
 
 ## Install as an Antigravity plugin
 
-Install Node.js 20 or newer, the Antigravity CLI (`agy`), and Codex CLI. Sign in with `codex login`. From the repository root, build and link the local MCP executable, validate the plugin, and install it.
+Install Git, Node.js 20 or newer, the Antigravity CLI (`agy`), and Codex CLI. Sign in to Antigravity and run `codex login` on the same machine. Clone the repository, build and link the MCP executable, and install the plugin.
 
 ```bash
-npm install && npm run build && npm link
+git clone https://github.com/mikeallen39/agy-codex-bridge.git
+cd agy-codex-bridge
+npm ci
+npm run build
+npm link
 agy plugin validate --strict .
 agy plugin install .
 ```
 
-Open Antigravity and use `/codex-delegate`, or choose a starter prompt on the plugin details page.
+Use `/codex-delegate` in a regular Antigravity conversation or choose a starter prompt on the plugin details page. Keep the cloned directory in place while the npm link is active.
 
-After publishing the package to npm, change the `codex` server's `command` to `"npx"` and its `args` to `["-y", "agy-codex-bridge", "serve"]` in the root `mcp_config.json`. Push that configuration to GitHub to let Antigravity fetch the bridge from npm when it starts the server.
+## Enable the dedicated planner
+
+From the root of the project you want to work on, start a planner session.
+
+```bash
+cd /path/to/your/project
+agy-codex-bridge planner
+```
+
+The launcher selects the bundled `agy-codex-bridge-planner` agent, applies its session permission rules, and limits which working directories the bridge accepts to the current project and its subdirectories. AGY reads code, delegates tasks, and reviews the resulting changes. Codex handles file edits, test execution, and builds. The dedicated session blocks AGY's direct file-write and shell tools.
+
+Try a read-only request first.
+
+> Inspect how this project runs tests. Delegate a read-only check to Codex and report the test entry point and acceptance criteria.
+
+Run `agy agents` to check that Antigravity can discover the bundled agent. On Windows the launcher can find `agy.exe` in the standard Antigravity CLI installation directory. Set `AGY_BIN` to the executable path if your CLI is installed elsewhere and is unavailable on `PATH`. If Windows only exposes Codex through a command shim, set `CODEX_BIN` to the native `codex.exe` path.
+
+### Installing from GitHub after npm publication
+
+After publishing the package to npm, set `command` to `"npx"` and `args` to `["-y", "agy-codex-bridge", "serve"]` for both the default server in `mcp_config.json` and the dedicated server in `agents/agy-codex-bridge-planner.md`. Push that configuration to GitHub so Antigravity can fetch the MCP executable from npm.
 
 ```bash
 agy plugin install https://github.com/mikeallen39/agy-codex-bridge

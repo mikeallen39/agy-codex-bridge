@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "deny": ["command(*)", "unsandboxed(*)", "write_file(*)"],
+    "allow": [
+      "mcp(codex-planner/run_codex_task)",
+      "mcp(codex-planner/start_codex_task)",
+      "mcp(codex-planner/get_codex_task_status)",
+      "mcp(codex-planner/resume_codex_task)",
+      "mcp(codex-planner/review_changes_with_codex)"
+    ]
+  }
+}

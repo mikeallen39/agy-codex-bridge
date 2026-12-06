@@ -11,6 +11,8 @@
     "dist",
     "plugin.json",
     "mcp_config.json",
+    "agents",
+    "profiles",
     "skills",
     "rules",
     "templates",

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { runDoctor } from "./cli/doctor.js";
 import { runInit } from "./cli/init.js";
+import { runPlanner } from "./cli/planner.js";
 import { startMcpServer } from "./mcp/server.js";
 
 function printHelp(): void {
@@ -13,6 +14,7 @@ Commands:
   serve            Start the MCP server over stdio (default)
   init [--force]   Initialize .agents/mcp_config.json and collaboration rules
   doctor           Verify local Node.js, Codex CLI, Git, and MCP config
+  planner          Open the dedicated Antigravity planner in the current project
   help             Show this help message
 `);
 }
@@ -30,6 +32,9 @@ async function main(): Promise<void> {
       break;
     case "doctor":
       process.exitCode = runDoctor();
+      break;
+    case "planner":
+      process.exitCode = await runPlanner(args.slice(1));
       break;
     case "help":
     case "--help":
