@@ -2,6 +2,24 @@
 
 An open-source **MCP (Model Context Protocol) orchestration bridge** that lets **Google Antigravity** act as the high-level **Planner & Reviewer** while delegating concrete coding, refactoring, and testing subtasks to **OpenAI Codex CLI**.
 
+## 作为 Antigravity Plugin 安装
+
+先安装 Node.js 20 或更高版本、Antigravity CLI（`agy`）和 Codex CLI，并通过 `codex login` 登录。在仓库根目录依次运行以下命令，构建并链接本地 MCP 命令、严格校验插件，然后安装到 Antigravity。
+
+```bash
+npm install && npm run build && npm link
+agy plugin validate --strict .
+agy plugin install .
+```
+
+安装后，在 Antigravity 中调用 `/codex-delegate`，或从插件详情页选择示例提示词。
+
+发布到 npm 后，将仓库根目录 `mcp_config.json` 中 `codex-bridge` 的 `command` 改为 `"npx"`，将 `args` 改为 `["-y", "agy-codex-bridge", "serve"]`，并把该配置更新到 GitHub。这样可用下面的命令安装插件，Antigravity 启动 MCP 服务时会通过 npm 获取桥接程序。
+
+```bash
+agy plugin install https://github.com/mikeallen39/agy-codex-bridge
+```
+
 ## Why this exists
 
 Codex CLI already provides a built-in `codex mcp-server`, which is great for basic connectivity. `agy-codex-bridge` adds a structured **Planner -> Executor -> Verifier** workflow on top of `codex exec` and `codex review`:

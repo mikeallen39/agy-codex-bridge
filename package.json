@@ -9,6 +9,10 @@
   },
   "files": [
     "dist",
+    "plugin.json",
+    "mcp_config.json",
+    "skills",
+    "rules",
     "templates",
     "README.md",
     "LICENSE"
