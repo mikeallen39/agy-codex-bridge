@@ -10,8 +10,9 @@
 
 2. **通过 `codex-bridge` 委派实现**
    - 短任务（预计 3 分钟内完成）调用 `run_codex_task`，务必填写 `task`、`cwd`、`target_files` 和 `acceptance_criteria`。
-   - 长任务（大型重构、全量测试修复）调用 `start_codex_task` 启动后台执行，并通过 `get_codex_task_status` 轮询进度。
-   - 若需要基于上一次执行上下文继续追改，使用 `resume_codex_task` 传入会话 ID。
+   - 安装插件后，用 `invoke_subagent` 把长任务委派给 `agy-codex-bridge-worker`。主对话接收回报和决策请求，通过 `send_message` 将用户回答转给同一子代理，由它续跑原 job ID。
+   - 只配置 MCP 时，由主对话调用 `start_codex_task`，通过 `get_codex_task_status` 的 `after_revision` 和 `wait_sec` 等待状态变化。有决策时在原连接调用 `continue_codex_task`。两种方式都无需定时器。
+   - 若需要恢复独立的 Codex CLI 会话，使用 `resume_codex_task` 并传入会话 ID。
 
 3. **验收与闭环**
    - 每次执行结束后，检查工具返回的 `Exit Code`、`git status` 和 `git diff --stat`。

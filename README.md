@@ -33,7 +33,19 @@ Try a read-only request first.
 
 > Inspect how this project runs tests. Delegate a read-only check to Codex and report the test entry point and acceptance criteria.
 
-Run `agy agents` to check that Antigravity can discover the bundled agent. On Windows the launcher can find `agy.exe` in the standard Antigravity CLI installation directory. Set `AGY_BIN` to the executable path if your CLI is installed elsewhere and is unavailable on `PATH`. The bridge automatically finds native `codex.exe` on `PATH` or inside an npm installation accessible from `PATH` or the standard npm directory.
+Run `agy plugin list --json` to check that the plugin lists both the planner and the worker. On Windows the launcher can find `agy.exe` in the standard Antigravity CLI installation directory. Set `AGY_BIN` to the executable path if your CLI is installed elsewhere and is unavailable on `PATH`. The bridge automatically finds native `codex.exe` on `PATH` or inside an npm installation accessible from `PATH` or the standard npm directory.
+
+## Delegate a long task with automatic updates
+
+In a dedicated planner session or a regular Antigravity conversation with `/codex-delegate`, try:
+
+> Run the full test suite with Codex as a background task. Report the command, its exit code, and any failing tests when it finishes. Ask me before changing scope.
+
+The main conversation starts the bundled `agy-codex-bridge-worker` using Antigravity's native subagent feature. The worker starts one Codex job and waits for bridge status changes. It reports the result back to the main conversation as soon as it observes completion, failure, a timeout, or cancellation. Keep the Antigravity session open to receive these messages. You can use the main conversation for independent work during execution.
+
+When Codex reaches a checkpoint, reply to the question in the main conversation. Include the job ID if several jobs are waiting. Antigravity forwards the answer to the same worker, which continues the original job and Codex session. With the App Server backend, the worker can also relay your explicit answer to a pending decision in the active turn.
+
+The dashboard is optional. The job ID belongs to the worker's MCP connection. After a disconnect, saved Codex sessions and worktrees may still be available for recovery. The Codex execution timeout is independent of status monitoring and applies to each turn. The default is 600 seconds and the maximum is 1,800 seconds. Give the planner an estimated runtime so it can set a suitable budget.
 
 ## Monitor Codex tasks locally
 
@@ -49,7 +61,7 @@ The monitor records command summaries and file paths by default. Raw task prompt
 
 ## Installing from GitHub after npm publication
 
-After publishing the package to npm, set `command` to `"npx"` and `args` to `["-y", "agy-codex-bridge", "serve"]` for both the default server in `mcp_config.json` and the dedicated server in `agents/agy-codex-bridge-planner.md`. Push that configuration to GitHub so Antigravity can fetch the MCP executable from npm.
+After publishing the package to npm, set `command` to `"npx"` and `args` to `["-y", "agy-codex-bridge", "serve"]` in `mcp_config.json` and in both bundled agents under `agents/`. Push that configuration to GitHub so Antigravity can fetch the MCP executable from npm.
 
 ```bash
 agy plugin install https://github.com/mikeallen39/agy-codex-bridge
@@ -61,7 +73,7 @@ agy plugin install https://github.com/mikeallen39/agy-codex-bridge
 
 - **Structured Task Handoff**: Passes task goal, target files, and acceptance criteria cleanly to Codex.
 - **Verification Evidence**: Reports exit codes for observed commands, Git-visible changes during each run, and a summary of the working tree.
-- **Sync & Async Execution**: Run quick subtasks synchronously (`run_codex_task`) or large refactors asynchronously (`start_codex_task` + `get_codex_task_status`).
+- **Sync & Async Execution**: Run quick subtasks synchronously or delegate long jobs to a native subagent that reports back to the main conversation.
 - **Session Resume & Review**: Supports `codex exec resume` (`resume_codex_task`) and `codex review` (`review_changes_with_codex`).
 - **Safety Guardrails**: Optional `CODEX_BRIDGE_ALLOWED_ROOTS` boundary enforcement with symlink resolution, plus zero credential handling (reuses your local `codex login` session).
 - **One-Command Setup & Diagnostics**: Built-in `init` and `doctor` CLI commands.
@@ -127,9 +139,9 @@ Add to your project's `.agents/mcp_config.json` or global `~/.gemini/config/mcp_
 | `merge_codex_worktree` | Apply the reviewed commit to its original branch after explicit user approval. |
 | `remove_codex_worktree` | Clean up an isolated worktree whose changes are represented in the merged result, or an unchanged worktree. |
 
-## Follow and continue a job
+## Follow and continue a job with MCP tools
 
-Start longer jobs with `start_codex_task`. Save the `job_id` and read `recent_progress`, `last_activity_at`, and `revision` from `get_codex_task_status`. Pass the most recent revision as `after_revision` and use `wait_sec` up to 20 seconds to wait for a newer snapshot.
+For MCP-only setups, start longer jobs with `start_codex_task`. Save the `job_id` and read `recent_progress`, `last_activity_at`, and `revision` from `get_codex_task_status`. Pass the most recent revision as `after_revision` and use `wait_sec` up to 20 seconds to wait for a newer snapshot.
 
 Set `ephemeral: false` when you expect follow-up edits. Supply `checkpoint_conditions` when Codex should end its current turn and return a decision to Antigravity. The bridge saves those sessions and reports a checkpoint as `needs_input`. Use `continue_codex_task` with the job ID and the decision. Use `resume_codex_task` with a saved session ID and the original workspace for standalone CLI sessions.
 
@@ -138,6 +150,8 @@ The default async backend is `exec`. Select `backend: "app-server"` on a recent 
 Execution results include both readable output and structured MCP data. Use `commands` to check which shell commands Codex reported for a delegated or resumed task and their exit codes. Use `changed_files` to identify Git-visible working-tree and index changes under the requested directory between the start and end of a run. Paths are relative to the repository root. An empty array means the comparison found no changes. A `null` value means the bridge could not compare the Git state. Inspect the actual diff before accepting the work. Concurrent edits in the same directory can appear in `changed_files`.
 
 ## Review and merge isolated work
+
+For a job started by the native worker, send each request below to the owning worker using Antigravity's native messaging.
 
 1. Start each independent job with `isolate_worktree: true`. The bridge creates a local detached worktree from the source repository's committed HEAD. Commit prerequisites in the source repository before starting, and run the dedicated planner from the repository root.
 2. When a job completes, call `review_codex_worktree`. The bridge prepares and reviews the exact candidate against the current target commit. Read the review and check the required tests.

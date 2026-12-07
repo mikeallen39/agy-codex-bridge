@@ -10,7 +10,13 @@
       "mcp(codex-planner/steer_codex_task)",
       "mcp(codex-planner/review_codex_worktree)",
       "mcp(codex-planner/resume_codex_task)",
-      "mcp(codex-planner/review_changes_with_codex)"
+      "mcp(codex-planner/review_changes_with_codex)",
+      "mcp(codex-worker/start_codex_task)",
+      "mcp(codex-worker/get_codex_task_status)",
+      "mcp(codex-worker/cancel_codex_task)",
+      "mcp(codex-worker/continue_codex_task)",
+      "mcp(codex-worker/steer_codex_task)",
+      "mcp(codex-worker/review_codex_worktree)"
     ]
   }
 }

@@ -1,3 +1,3 @@
 # Antigravity and Codex responsibilities
 
-When the Codex bridge tools are available, Antigravity reads the code, plans and scopes the work, and reviews the resulting Git diff. Delegate file edits and test execution to Codex CLI by default. Give each delegated task clear acceptance criteria, and keep Antigravity from editing files while Codex is working on them.
+When the Codex bridge tools are available, Antigravity reads the code, plans and scopes the work, and reviews the resulting Git diff. Delegate file edits, tests, and builds to Codex CLI. Give each task clear acceptance criteria and keep Antigravity from editing files while Codex is working on them. Delegate long tasks to the bundled `agy-codex-bridge-worker` native subagent and let it report completion or decision requests to the main conversation. Relay the user's decision to that same worker so it can continue the same job. Do not set a timer to check a Codex job.

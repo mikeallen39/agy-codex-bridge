@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "agy-codex-bridge",
   "displayName": "AGY Codex Bridge",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "An orchestration plugin that lets Antigravity plan and review changes while delegating coding and testing to Codex CLI.",
   "suggestedPrompts": [
     "Inspect the code for my requested change, draft a plan with acceptance criteria, and delegate the implementation and tests to Codex.",
