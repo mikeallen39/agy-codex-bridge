@@ -72,7 +72,6 @@ export async function runPlan(args: string[]): Promise<void> {
   const context = inputs.map(({ file, text }) => `--- BEGIN ${file} ---\n${text}\n--- END ${file} ---`).join("\n\n");
   const head = await execFileAsync("git", ["rev-parse", "--verify", "HEAD"], { timeout: 5_000 })
     .then(({ stdout }) => stdout.trim()).catch(() => null);
-  const sharedContext = head ? `Planning caller's Git HEAD: ${head}\n${context}` : context;
   const codexBin = values["agy-only"] ? undefined : resolveCodexExecutable();
   const tempRoot = await realpath(tmpdir());
   const sandbox = await mkdtemp(path.join(tempRoot, "agy-codex-plan-"));
@@ -122,7 +121,7 @@ export async function runPlan(args: string[]): Promise<void> {
     agy = new AgyPlanningSession(sandbox, timeout * 1000, controller.signal, values["agy-model"]);
     const agySession = agy;
     const started = Date.now();
-    const result = await discussPlan(task, sharedContext, (prompt) => agySession.turn(prompt),
+    const result = await discussPlan(task, context, (prompt) => agySession.turn(prompt),
       codexBin ? (prompt) => (activeCodexTurn = askCodex(prompt)) : undefined,
       (phase) => console.error(`[plan] ${phase}`));
     const report = {
