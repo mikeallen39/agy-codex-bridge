@@ -5,7 +5,7 @@ import { runPlanner } from "./cli/planner.js";
 import { startMcpServer } from "./mcp/server.js";
 
 function printHelp(): void {
-  console.log(`agy-codex-bridge v0.1.0
+  console.log(`agy-codex-bridge v0.4.0
 
 Usage:
   agy-codex-bridge [command] [options]

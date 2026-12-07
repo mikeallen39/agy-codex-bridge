@@ -1,38 +1,27 @@
 import { spawn } from "node:child_process";
-import crypto from "node:crypto";
 import { createInterface } from "node:readline";
 import { captureWorkingTree, collectGitSummary, compareWorkingTrees } from "../git/diff.js";
-import {
-  buildExecArgs,
-  buildResumeArgs,
-  buildReviewArgs,
-} from "./adapter.js";
 import { CodexEventReader } from "./events.js";
 import { resolveCodexExecutable } from "./executable.js";
-import type {
-  AsyncCodexJob,
-  CodexExecResult,
-  CodexResumeRequest,
-  CodexReviewRequest,
-  CodexTaskRequest,
-} from "./types.js";
+import { appendBounded, stopProcessTree } from "./process.js";
+import type { CodexExecResult, CodexProgress } from "./types.js";
 
 const DEFAULT_TIMEOUT_SEC = 300;
-const MAX_BUFFER_CHARS = 250_000;
-
-function appendBounded(current: string, chunk: string): string {
-  const next = current + chunk;
-  if (next.length <= MAX_BUFFER_CHARS) return next;
-  return next.slice(next.length - MAX_BUFFER_CHARS);
+interface RunOptions {
+  signal?: AbortSignal;
+  onProgress?: (progress: CodexProgress) => void;
+  onSession?: (sessionId: string) => void;
 }
 
 export async function runCodexCommand(
   args: string[],
   cwd: string,
   timeoutSec: number = DEFAULT_TIMEOUT_SEC,
-  codexBin: string = resolveCodexExecutable()
+  codexBin: string = resolveCodexExecutable(),
+  options: RunOptions = {}
 ): Promise<CodexExecResult> {
   const before = await captureWorkingTree(cwd);
+  options.signal?.throwIfAborted();
   const startedAt = Date.now();
 
   return new Promise<CodexExecResult>((resolve, reject) => {
@@ -40,23 +29,27 @@ export async function runCodexCommand(
       cwd,
       env: process.env,
       stdio: ["ignore", "pipe", "pipe"],
+      detached: process.platform !== "win32",
     });
 
     let stdout = "";
     let stderr = "";
     let timedOut = false;
 
+    const stop = () => stopProcessTree(child);
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill("SIGTERM");
-      setTimeout(() => {
-        if (!child.killed) {
-          child.kill("SIGKILL");
-        }
-      }, 5_000).unref();
+      stop();
     }, timeoutSec * 1000);
+    options.signal?.addEventListener("abort", stop, { once: true });
+    const dispose = () => {
+      clearTimeout(timer);
+      options.signal?.removeEventListener("abort", stop);
+    };
 
-    const events = args[0] === "exec" && args.includes("--json") ? new CodexEventReader() : null;
+    const events = args[0] === "exec" && args.includes("--json")
+      ? new CodexEventReader(options.onProgress, args.includes("--ephemeral") ? undefined : options.onSession)
+      : null;
     if (events) {
       const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
       lines.on("line", (line) => {
@@ -72,12 +65,12 @@ export async function runCodexCommand(
     });
 
     child.on("error", (err) => {
-      clearTimeout(timer);
+      dispose();
       reject(err);
     });
 
     child.on("close", async (code) => {
-      clearTimeout(timer);
+      dispose();
       const durationMs = Date.now() - startedAt;
       const [gitSummary, after] = await Promise.all([
         collectGitSummary(cwd),
@@ -99,64 +92,4 @@ export async function runCodexCommand(
       });
     });
   });
-}
-
-export class CodexJobManager {
-  private jobs = new Map<string, AsyncCodexJob>();
-
-  async executeSync(req: CodexTaskRequest): Promise<CodexExecResult> {
-    const args = buildExecArgs(req);
-    return runCodexCommand(args, req.cwd, req.timeoutSec ?? DEFAULT_TIMEOUT_SEC);
-  }
-
-  async resumeSync(req: CodexResumeRequest): Promise<CodexExecResult> {
-    const args = buildResumeArgs(req);
-    return runCodexCommand(args, req.cwd, req.timeoutSec ?? DEFAULT_TIMEOUT_SEC);
-  }
-
-  async reviewSync(req: CodexReviewRequest): Promise<CodexExecResult> {
-    const args = buildReviewArgs(req);
-    return runCodexCommand(args, req.cwd, req.timeoutSec ?? 180);
-  }
-
-  startAsync(req: CodexTaskRequest): AsyncCodexJob {
-    const id = `codex_${crypto.randomBytes(6).toString("hex")}`;
-    const job: AsyncCodexJob = {
-      id,
-      task: req.task,
-      cwd: req.cwd,
-      status: "running",
-      startedAt: new Date().toISOString(),
-    };
-    this.jobs.set(id, job);
-
-    const args = buildExecArgs(req);
-    void runCodexCommand(args, req.cwd, req.timeoutSec ?? 600)
-      .then((result) => {
-        job.finishedAt = new Date().toISOString();
-        job.result = result;
-        if (result.timedOut) {
-          job.status = "timed_out";
-        } else if (result.exitCode === 0) {
-          job.status = "completed";
-        } else {
-          job.status = "failed";
-        }
-      })
-      .catch((err) => {
-        job.finishedAt = new Date().toISOString();
-        job.status = "failed";
-        job.error = err instanceof Error ? err.message : String(err);
-      });
-
-    return job;
-  }
-
-  getJob(jobId: string): AsyncCodexJob | undefined {
-    return this.jobs.get(jobId);
-  }
-
-  listJobs(): AsyncCodexJob[] {
-    return Array.from(this.jobs.values());
-  }
 }

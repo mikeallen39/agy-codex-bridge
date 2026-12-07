@@ -30,7 +30,18 @@ export function buildStructuredPrompt(req: CodexTaskRequest): string {
     ].join("\n")
   );
 
+  appendCheckpointInstructions(sections, req.checkpointConditions);
   return sections.join("\n\n");
+}
+
+export function appendCheckpointInstructions(sections: string[], conditions?: string[]): void {
+  if (!conditions?.length) return;
+  sections.push([
+    "## When to hand control back",
+    ...conditions.map((condition) => `- ${condition}`),
+    "If a condition requires a decision, stop this turn. Begin your final reply with",
+    "BRIDGE_NEEDS_INPUT: followed by the decision needed, the evidence, and any current changes.",
+  ].join("\n"));
 }
 
 /**

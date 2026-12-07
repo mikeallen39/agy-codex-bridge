@@ -104,15 +104,35 @@ Add to your project's `.agents/mcp_config.json` or global `~/.gemini/config/mcp_
 | :--- | :--- |
 | `run_codex_task` | Synchronously execute a scoped coding task via `codex exec` and return stdout, stderr tail, exit code, and git diff summary. |
 | `start_codex_task` | Launch a long-running Codex task in the background and return a `job_id`. |
-| `get_codex_task_status` | Poll status and collect final output/diff of an async job. |
+| `get_codex_task_status` | Read recent progress, pending decisions, and final evidence. Use `wait_sec` and `after_revision` to wait briefly for a change. |
+| `continue_codex_task` | Run a follow-up in the same saved job, backend, and workspace. |
+| `cancel_codex_task` | Request cancellation and collect any partial changes once the job stops. |
+| `steer_codex_task` | Send instructions to an active App Server turn. |
+| `respond_to_codex_decision` | Relay a user decision or answers to a pending App Server request. |
 | `resume_codex_task` | Continue a previous non-ephemeral Codex session via `codex exec resume`. |
 | `review_changes_with_codex` | Run `codex review` against uncommitted changes, a base branch, or a commit SHA. |
+| `review_codex_worktree` | Prepare a merge candidate for a completed isolated job and review the proposed diff against the current target. |
+| `merge_codex_worktree` | Apply the reviewed commit to its original branch after explicit user approval. |
+| `remove_codex_worktree` | Clean up an isolated worktree whose changes are represented in the merged result, or an unchanged worktree. |
 
-## Verify and continue a task
+## Follow and continue a job
 
-Set `ephemeral` to `false` when you expect follow-up edits. Pass the returned `session_id` with the same workspace path to `resume_codex_task` when you ask Codex to address a review finding.
+Start longer jobs with `start_codex_task`. Save the `job_id` and read `recent_progress`, `last_activity_at`, and `revision` from `get_codex_task_status`. Pass the most recent revision as `after_revision` and use `wait_sec` up to 20 seconds to wait for a newer snapshot.
+
+Set `ephemeral: false` when you expect follow-up edits. Supply `checkpoint_conditions` when Codex should end its current turn and return a decision to Antigravity. The bridge saves those sessions and reports a checkpoint as `needs_input`. Use `continue_codex_task` with the job ID and the decision. Use `resume_codex_task` with a saved session ID and the original workspace for standalone CLI sessions.
+
+The default async backend is `exec`. Select `backend: "app-server"` on a recent Codex CLI when you need to steer an active turn. For `awaiting_decision`, show the user the pending request before relaying their approval or answers. Cancellation is asynchronous on both backends. Check the terminal status and inspect partial changes before starting another worker in the same files.
 
 Execution results include both readable output and structured MCP data. Use `commands` to check which shell commands Codex reported for a delegated or resumed task and their exit codes. Use `changed_files` to identify Git-visible working-tree and index changes under the requested directory between the start and end of a run. Paths are relative to the repository root. An empty array means the comparison found no changes. A `null` value means the bridge could not compare the Git state. Inspect the actual diff before accepting the work. Concurrent edits in the same directory can appear in `changed_files`.
+
+## Review and merge isolated work
+
+1. Start each independent job with `isolate_worktree: true`. The bridge creates a local detached worktree from the source repository's committed HEAD. Commit prerequisites in the source repository before starting, and run the dedicated planner from the repository root.
+2. When a job completes, call `review_codex_worktree`. The bridge prepares and reviews the exact candidate against the current target commit. Read the review and check the required tests.
+3. Once the user approves the exact candidate, call `merge_codex_worktree` with its `reviewed_commit` and `user_approved: true`. The original branch and both worktrees must match the reviewed state. If another job lands first, obtain a new review for the remaining job. If changes conflict, resolve them in the isolated worktree before asking for a new review.
+4. Use `remove_codex_worktree` to clean up after integrating the change. Keep the worktree path if you want to inspect a failed or cancelled job manually.
+
+The merge flow uses local Git and the repository's Git identity. Preparing a candidate against an advanced target uses `git merge-tree --write-tree` (Git 2.38 or newer). Job IDs and pending decisions are scoped to the current MCP server connection. Saved Codex sessions and isolated worktrees remain on disk after a reconnect.
 
 ## Environment Variables
 

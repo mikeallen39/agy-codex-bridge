@@ -2,8 +2,9 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { formatExecResultForMcp } from "../codex/adapter.js";
-import { CodexJobManager } from "../codex/runner.js";
+import { CodexJobManager, type Job } from "../codex/jobs.js";
 import type { CodexExecResult } from "../codex/types.js";
+import { worktreeRoot } from "../git/worktree.js";
 import {
   parseAllowedRootsFromEnv,
   validateWorkingDirectory,
@@ -24,6 +25,56 @@ function executionResponse(result: CodexExecResult) {
   };
 }
 
+function jsonResponse(data: Record<string, unknown>) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }], structuredContent: data };
+}
+
+function jobResponse(job: Job, includeResult = true) {
+  const data = {
+    job_id: job.id,
+    status: job.status,
+    cwd: job.cwd,
+    backend: job.backend,
+    turn: job.turn,
+    revision: job.revision,
+    started_at: job.startedAt,
+    finished_at: job.finishedAt,
+    elapsed_ms: Date.parse(job.finishedAt ?? new Date().toISOString()) - Date.parse(job.startedAt),
+    last_activity_at: job.progress.at(-1)?.at ?? job.startedAt,
+    session_id: job.sessionId ?? null,
+    checkpoint: job.checkpoint,
+    recent_progress: job.progress,
+    pending_decisions: job.decisions,
+    error: job.error,
+    worktree: job.worktree && {
+      path: job.worktree.directory,
+      base_commit: job.worktree.base,
+      original_branch: job.worktree.branch,
+      reviewed_commit: job.worktree.reviewed?.commit,
+      merged_commit: job.worktree.merged,
+    },
+  };
+  if (!includeResult || !job.result) {
+    return { ...jsonResponse(data), isError: job.status === "failed" };
+  }
+  const response = executionResponse(job.result);
+  return {
+    content: [...response.content, ...jsonResponse(data).content],
+    structuredContent: { ...response.structuredContent, ...data },
+    isError: job.status === "failed" || job.status === "timed_out",
+  };
+}
+
+function jobTool<T extends unknown[], R>(handler: (...args: T) => Promise<R> | R) {
+  return async (...args: T) => {
+    try {
+      return await handler(...args);
+    } catch (err) {
+      return { content: [{ type: "text" as const, text: err instanceof Error ? err.message : String(err) }], isError: true };
+    }
+  };
+}
+
 export async function startMcpServer(): Promise<void> {
   const allowedRoots = parseAllowedRootsFromEnv(
     process.env.CODEX_BRIDGE_ALLOWED_ROOTS
@@ -32,7 +83,7 @@ export async function startMcpServer(): Promise<void> {
 
   const server = new McpServer({
     name: "agy-codex-bridge",
-    version: "0.1.0",
+    version: "0.4.0",
   });
 
   server.tool(
@@ -106,11 +157,17 @@ export async function startMcpServer(): Promise<void> {
       reasoning_effort: z.enum(["low", "medium", "high"]).default("medium"),
       ephemeral: z.boolean().default(true),
       timeout_sec: z.number().int().min(30).max(1800).default(600),
+      backend: z.enum(["exec", "app-server"]).default("exec"),
+      checkpoint_conditions: z.array(z.string().trim().min(1).max(1_000)).max(10).optional(),
+      isolate_worktree: z.boolean().default(false),
     },
     async (params) => {
       try {
         const safeCwd = validateWorkingDirectory(params.cwd, { allowedRoots });
-        const job = manager.startAsync({
+        const repositoryRoot = params.isolate_worktree
+          ? validateWorkingDirectory(await worktreeRoot(safeCwd), { allowedRoots })
+          : undefined;
+        const job = await manager.startAsync({
           task: params.task,
           cwd: safeCwd,
           acceptanceCriteria: params.acceptance_criteria,
@@ -119,25 +176,9 @@ export async function startMcpServer(): Promise<void> {
           reasoningEffort: params.reasoning_effort,
           ephemeral: params.ephemeral,
           timeoutSec: params.timeout_sec,
-        });
-
-        return {
-          content: [
-            {
-              type: "text",
-              text: JSON.stringify(
-                {
-                  job_id: job.id,
-                  status: job.status,
-                  started_at: job.startedAt,
-                  cwd: job.cwd,
-                },
-                null,
-                2
-              ),
-            },
-          ],
-        };
+          checkpointConditions: params.checkpoint_conditions,
+        }, { backend: params.backend, repositoryRoot });
+        return jobResponse(job, false);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         return {
@@ -148,51 +189,85 @@ export async function startMcpServer(): Promise<void> {
     }
   );
 
+  const jobId = z.string().min(1).describe("The job_id returned by start_codex_task.");
   server.tool(
     "get_codex_task_status",
-    "Check the status and output of an asynchronous Codex task started via start_codex_task.",
+    "Read progress, pending decisions or final evidence for an asynchronous job. Optionally wait for a change.",
     {
-      job_id: z.string().min(1).describe("The job_id returned by start_codex_task."),
+      job_id: jobId,
+      wait_sec: z.number().int().min(0).max(20).default(0),
+      after_revision: z.number().int().min(0).optional(),
     },
-    async ({ job_id }) => {
-      const job = manager.getJob(job_id);
-      if (!job) {
-        return {
-          content: [{ type: "text", text: `Job not found: ${job_id}` }],
-          isError: true,
-        };
-      }
+    jobTool(async ({ job_id, wait_sec, after_revision }) => jobResponse(await manager.status(job_id, wait_sec, after_revision)))
+  );
 
-      if (job.status === "running") {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Job ${job.id} is still running (started at ${job.startedAt}).`,
-            },
-          ],
-        };
-      }
+  server.tool(
+    "cancel_codex_task",
+    "Request cancellation of an active job. Poll until cancelled and inspect any partial changes.",
+    { job_id: jobId },
+    jobTool(({ job_id }) => jobResponse(manager.cancel(job_id)))
+  );
 
-      if (job.error) {
-        return {
-          content: [{ type: "text", text: `Job ${job.id} failed: ${job.error}` }],
-          isError: true,
-        };
-      }
+  server.tool(
+    "continue_codex_task",
+    "Start another asynchronous turn in a saved job, using its original backend and workspace.",
+    { job_id: jobId, prompt: z.string().trim().min(1) },
+    jobTool(({ job_id, prompt }) => jobResponse(manager.continue(job_id, prompt), false))
+  );
 
-      if (job.result) {
-        const response = executionResponse(job.result);
-        return {
-          ...response,
-          structuredContent: { ...response.structuredContent, job_id: job.id, status: job.status },
-        };
-      }
-      return {
-        content: [{ type: "text", text: `Job ${job.id} finished with status: ${job.status}` }],
-        isError: job.status !== "completed",
-      };
-    }
+  server.tool(
+    "steer_codex_task",
+    "Send new instructions to the active turn of an App Server job.",
+    { job_id: jobId, instruction: z.string().trim().min(1) },
+    jobTool(async ({ job_id, instruction }) => jobResponse(await manager.steer(job_id, instruction), false))
+  );
+
+  server.tool(
+    "respond_to_codex_decision",
+    "Relay an explicit user decision or answers to a pending App Server request. Never assume approval.",
+    {
+      job_id: jobId,
+      decision_id: z.string().min(1),
+      decision: z.enum(["accept", "decline", "cancel"]).optional(),
+      answers: z.record(z.array(z.string().min(1)).min(1)).optional(),
+    },
+    { destructiveHint: true },
+    jobTool(({ job_id, decision_id, decision, answers }) =>
+      jobResponse(manager.respond(job_id, decision_id, { decision, answers }), false))
+  );
+
+  server.tool(
+    "review_codex_worktree",
+    "Prepare the exact merge candidate for a completed isolated job and ask Codex to review its diff.",
+    { job_id: jobId },
+    jobTool(async ({ job_id }) => {
+      const { result, candidate, reviewReady } = await manager.reviewWorktree(job_id);
+      const response = executionResponse(result);
+      const details = jsonResponse({
+        job_id, review_ready: reviewReady, reviewed_commit: candidate.commit, target_head: candidate.targetHead,
+      });
+      return { content: [...response.content, ...details.content], structuredContent: { ...response.structuredContent, ...details.structuredContent }, isError: !reviewReady };
+    })
+  );
+
+  server.tool(
+    "merge_codex_worktree",
+    "Apply an explicitly user-approved reviewed commit to the original branch, provided the branch and reviewed candidate are unchanged.",
+    { job_id: jobId, reviewed_commit: z.string().regex(/^[a-f0-9]{40}$|^[a-f0-9]{64}$/), user_approved: z.literal(true) },
+    { destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    jobTool(async ({ job_id, reviewed_commit }) =>
+      jsonResponse({ job_id, merged_commit: await manager.mergeWorktree(job_id, reviewed_commit) }))
+  );
+
+  server.tool(
+    "remove_codex_worktree",
+    "Remove a finished isolated worktree if it is clean and its changes have been merged.",
+    { job_id: jobId },
+    { destructiveHint: true, openWorldHint: false },
+    jobTool(async ({ job_id }) => {
+      await manager.removeWorktree(job_id);
+      return jsonResponse({ job_id, removed: true });
+    })
   );
 
   server.tool(
@@ -261,5 +336,7 @@ export async function startMcpServer(): Promise<void> {
 
   const transport = new StdioServerTransport();
   await server.connect(transport);
+  server.server.onclose = () => manager.shutdown();
+  process.stdin.once("end", () => manager.shutdown());
   console.error("[agy-codex-bridge] MCP server running on stdio.");
 }

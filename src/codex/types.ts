@@ -10,6 +10,7 @@ export interface CodexTaskRequest {
   reasoningEffort?: ReasoningEffort;
   ephemeral?: boolean;
   timeoutSec?: number;
+  checkpointConditions?: string[];
 }
 
 export interface CodexResumeRequest {
@@ -48,7 +49,25 @@ export interface CodexCommandEvidence {
   status: "completed" | "failed" | "declined";
 }
 
-export type AsyncJobStatus = "running" | "completed" | "failed" | "timed_out";
+export type AsyncJobStatus = "running" | "awaiting_decision" | "needs_input" | "cancelling"
+  | "completed" | "failed" | "timed_out" | "cancelled";
+
+export interface CodexProgress {
+  at: string;
+  kind: "command" | "files" | "message" | "error" | "turn";
+  message: string;
+}
+
+export interface CodexDecision {
+  id: string;
+  kind: "command" | "files" | "input";
+  detail: unknown;
+}
+
+export interface CodexDecisionAnswer {
+  decision?: "accept" | "decline" | "cancel";
+  answers?: Record<string, string[]>;
+}
 
 export interface AsyncCodexJob {
   id: string;
@@ -59,4 +78,8 @@ export interface AsyncCodexJob {
   finishedAt?: string;
   result?: CodexExecResult;
   error?: string;
+  progress: CodexProgress[];
+  sessionId?: string;
+  checkpoint?: string;
+  decisions: CodexDecision[];
 }
