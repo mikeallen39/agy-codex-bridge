@@ -58,7 +58,7 @@ agy-codex-bridge plan --agy-only --json --context notes.txt "How should we valid
 
 Both CLIs start in a temporary workspace and receive the same task and explicitly supplied UTF-8 context. Include the source revision and line numbers in excerpts when they matter. Context files can total up to 64 KiB. AGY and Codex draft independently, exchange proposals for review, and keep their respective session IDs. AGY combines the proposals and reviews into ordered steps, verification checks, and open decisions for the user.
 
-The command prints the plan to stdout and phase updates to stderr. Use `--json` for both proposals, both reviews, the final plan, session IDs, timings, and the context fingerprints. Use `--agy-only` for a one-turn baseline with the same proposal prompt. Each turn has a 180-second budget by default, adjustable with `--timeout <seconds>`.
+The command prints the plan to stdout and phase updates to stderr. Use `--json` for both proposals, both reviews, the final plan, session IDs, timings, and the context fingerprints. Use `--agy-only` for a one-turn baseline with the same proposal prompt. Use `--agy-model <model>` with an ID from `agy models` to keep the AGY model fixed across a comparison. Each turn has a 180-second budget by default, adjustable with `--timeout <seconds>`.
 
 The command only produces planning output. It does not edit the caller's workspace, run proposed tests, or accept decisions on your behalf. The CLIs may retain their normal session history.
 

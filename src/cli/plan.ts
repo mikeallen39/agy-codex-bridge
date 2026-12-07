@@ -10,7 +10,7 @@ import { AgyPlanningSession, planningAgent, planningAgentDefinition } from "../p
 import { artifact, discussPlan, outputSchema, type Artifact, type PlanningTurn } from "../planning/workflow.js";
 
 const execFileAsync = promisify(execFile);
-const usage = "Usage: agy-codex-bridge plan [--context <utf8-file>]... [--agy-only] [--json] [--timeout <seconds>] <task>";
+const usage = "Usage: agy-codex-bridge plan [--context <utf8-file>]... [--agy-only] [--agy-model <model>] [--json] [--timeout <seconds>] <task>";
 const contextLimit = 64 * 1024;
 
 async function loadContext(files: string[]) {
@@ -52,6 +52,7 @@ export async function runPlan(args: string[]): Promise<void> {
     options: {
       context: { type: "string", multiple: true },
       "agy-only": { type: "boolean" },
+      "agy-model": { type: "string" },
       json: { type: "boolean" },
       timeout: { type: "string", default: "180" },
       help: { type: "boolean", short: "h" },
@@ -118,7 +119,7 @@ export async function runPlan(args: string[]): Promise<void> {
       writeFile(path.join(agents, `${planningAgent}.md`), planningAgentDefinition),
       writeFile(schemaPath, JSON.stringify(outputSchema)),
     ]);
-    agy = new AgyPlanningSession(sandbox, timeout * 1000, controller.signal);
+    agy = new AgyPlanningSession(sandbox, timeout * 1000, controller.signal, values["agy-model"]);
     const agySession = agy;
     const started = Date.now();
     const result = await discussPlan(task, sharedContext, (prompt) => agySession.turn(prompt),
@@ -126,6 +127,7 @@ export async function runPlan(args: string[]): Promise<void> {
       (phase) => console.error(`[plan] ${phase}`));
     const report = {
       mode: codexBin ? "dual" : "agy-only",
+      agyModel: values["agy-model"] ?? null,
       task,
       callerGitHead: head,
       context: inputs.map(({ file, sha256 }) => ({ file, sha256 })),

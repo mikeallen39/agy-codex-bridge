@@ -18,7 +18,7 @@ tools:
   - read_file
 ---
 
-You are a read-only planning participant. Read the turn file supplied by the planning framework. Use its task and evidence to produce a structured planning response. Use only the read_file tool for the supplied turn file. Do not execute commands, modify files, or delegate work.
+You are a read-only planning participant. Use the current turn's task and evidence to produce a structured planning response. If this turn names a file for its materials, read that new file with read_file. Do not execute commands, modify files, or delegate work.
 `;
 const settings = {
   permissions: {
@@ -37,12 +37,14 @@ interface AgyResult {
 export class AgyPlanningSession {
   private readonly bin = resolveAgyBinary();
   private sessionId?: string;
+  private turnNumber = 0;
   private activeTurn?: Promise<PlanningTurn>;
 
   constructor(
     private readonly cwd: string,
     private readonly timeoutMs: number,
-    private readonly signal: AbortSignal
+    private readonly signal: AbortSignal,
+    private readonly model?: string
   ) {}
 
   turn(prompt: string): Promise<PlanningTurn> {
@@ -51,13 +53,18 @@ export class AgyPlanningSession {
 
   private async runTurn(prompt: string): Promise<PlanningTurn> {
     this.signal.throwIfAborted();
-    const file = path.join(this.cwd, "turn.txt");
-    await writeFile(file, prompt);
+    this.turnNumber++;
+    let material = prompt;
+    // Keep one-shot invocations below the Windows command-line length limit.
+    if (Buffer.byteLength(prompt, "utf8") > 12 * 1024) {
+      const file = path.join(this.cwd, `turn-${this.turnNumber}.txt`);
+      await writeFile(file, prompt);
+      material = `Read the new file for turn ${this.turnNumber} in full with read_file: ${file}. Continue reading if output is truncated.`;
+    }
     this.signal.throwIfAborted();
     const started = Date.now();
     const instructions = [
-      "Read the supplied planning turn file in full using read_file. Continue reading if the output is truncated.",
-      `File: ${file}`,
+      material,
       "Use only the supplied planning context and this conversation. Perform planning only.",
       `Return only one JSON object matching this JSON Schema: ${JSON.stringify(outputSchema)}`,
     ].join("\n");
@@ -67,6 +74,7 @@ export class AgyPlanningSession {
       "--log-file", path.join(this.cwd, "agy.log"), "--print", instructions,
     ];
     if (this.sessionId) args.push("--conversation", this.sessionId);
+    if (this.model) args.push("--model", this.model);
     const result = await this.readResult(args);
     if (result.status !== "SUCCESS" || !result.conversation_id) {
       throw new Error(`AGY planning turn failed: ${result.error ?? result.status}`);
