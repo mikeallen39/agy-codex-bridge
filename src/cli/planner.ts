@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const plannerAgent = "agy-codex-bridge-planner";
 const plannerSettings = fileURLToPath(new URL("../../profiles/planner-settings.json", import.meta.url));
 
-function resolveAgyBinary(): string {
+export function resolveAgyBinary(): string {
   if (process.env.AGY_BIN) return process.env.AGY_BIN;
   if (process.platform === "win32" && process.env.LOCALAPPDATA) {
     const installedAgy = path.join(process.env.LOCALAPPDATA, "agy", "bin", "agy.exe");

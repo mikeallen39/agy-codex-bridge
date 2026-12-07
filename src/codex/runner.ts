@@ -8,6 +8,7 @@ import type { CodexExecResult, CodexProgress } from "./types.js";
 
 const DEFAULT_TIMEOUT_SEC = 300;
 interface RunOptions {
+  input?: string;
   signal?: AbortSignal;
   onProgress?: (progress: CodexProgress) => void;
   onSession?: (sessionId: string) => void;
@@ -26,12 +27,14 @@ export async function runCodexCommand(
   const startedAt = Date.now();
 
   return new Promise<CodexExecResult>((resolve, reject) => {
-    const child = spawn(codexBin, args, {
+    const spawnOptions = {
       cwd,
       env: process.env,
-      stdio: ["ignore", "pipe", "pipe"],
       detached: process.platform !== "win32",
-    });
+    };
+    const child = options.input === undefined
+      ? spawn(codexBin, args, { ...spawnOptions, stdio: ["ignore", "pipe", "pipe"] })
+      : spawn(codexBin, args, { ...spawnOptions, stdio: "pipe" });
     if (child.pid) options.onSpawn?.(child.pid);
 
     let stdout = "";
@@ -70,6 +73,16 @@ export async function runCodexCommand(
       dispose();
       reject(err);
     });
+    if (child.stdin) {
+      // Codex can reject arguments and exit before consuming the prompt.
+      child.stdin.on("error", (err: NodeJS.ErrnoException) => {
+        if (err.code !== "EPIPE" && err.code !== "ERR_STREAM_DESTROYED") {
+          stop();
+          reject(err);
+        }
+      });
+      child.stdin.end(options.input);
+    }
 
     child.on("close", async (code) => {
       dispose();
