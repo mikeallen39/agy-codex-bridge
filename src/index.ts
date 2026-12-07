@@ -3,9 +3,11 @@ import { runDoctor } from "./cli/doctor.js";
 import { runInit } from "./cli/init.js";
 import { runPlanner } from "./cli/planner.js";
 import { startMcpServer } from "./mcp/server.js";
+import { runMonitor } from "./monitor/server.js";
+import { BRIDGE_VERSION } from "./version.js";
 
 function printHelp(): void {
-  console.log(`agy-codex-bridge v0.4.0
+  console.log(`agy-codex-bridge v${BRIDGE_VERSION}
 
 Usage:
   agy-codex-bridge [command] [options]
@@ -15,6 +17,7 @@ Commands:
   init [--force]   Initialize .agents/mcp_config.json and collaboration rules
   doctor           Verify local Node.js, Codex CLI, Git, and MCP config
   planner          Open the dedicated Antigravity planner in the current project
+  ui [--port N]    Start the read-only local Codex monitor
   help             Show this help message
 `);
 }
@@ -35,6 +38,9 @@ async function main(): Promise<void> {
       break;
     case "planner":
       process.exitCode = await runPlanner(args.slice(1));
+      break;
+    case "ui":
+      await runMonitor(args.slice(1));
       break;
     case "help":
     case "--help":

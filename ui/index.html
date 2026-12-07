@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Codex Monitor</title>
+  <link rel="stylesheet" href="/monitor.css">
+  <script src="/monitor.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="identity">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <div><h1>Codex Monitor</h1><p>AGY Codex Bridge</p></div>
+    </div>
+    <div class="connection" id="connection" role="status"><span></span><strong id="connection-label">Connecting</strong></div>
+  </header>
+
+  <main>
+    <div class="summary" aria-label="Task overview">
+      <div class="metric"><span class="dot mint"></span><div><p>Running</p><strong id="running-count">0</strong></div></div>
+      <div class="metric"><span class="dot amber"></span><div><p>Needs attention</p><strong id="attention-count">0</strong></div></div>
+      <div class="metric"><span class="dot slate"></span><div><p>Finished</p><strong id="finished-count">0</strong></div></div>
+    </div>
+    <p class="notice" id="journal-error" role="status" hidden></p>
+
+    <div class="workspace">
+      <aside class="panel tasks" aria-label="Tasks">
+        <header class="section-head"><h2>Tasks</h2><span class="count" id="task-count">0</span></header>
+        <div class="filters" role="group" aria-label="Filter tasks">
+          <button type="button" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" data-filter="active" aria-pressed="false">Active</button>
+          <button type="button" data-filter="attention" aria-pressed="false">Attention</button>
+          <button type="button" data-filter="finished" aria-pressed="false">Finished</button>
+        </div>
+        <div class="task-list" id="task-list"></div>
+      </aside>
+
+      <div class="panel empty" id="empty">
+        <div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+        <h2 id="empty-title">Waiting for tasks</h2>
+        <p id="empty-description">Start a Codex task in Antigravity. Its progress will appear here.</p>
+      </div>
+
+      <article class="task-detail" id="task-detail" aria-labelledby="project" hidden>
+        <header class="panel overview">
+          <div class="overview-top">
+            <div><h2 id="project"></h2><p class="path" id="cwd"></p></div>
+            <span class="badge" id="task-state"></span>
+          </div>
+          <dl class="metadata">
+            <div><dt>Backend</dt><dd id="backend"></dd></div>
+            <div><dt>Elapsed</dt><dd id="elapsed"></dd></div>
+            <div><dt>Last activity</dt><dd id="last-activity"></dd></div>
+          </dl>
+          <details class="identifiers">
+            <summary>Run details</summary>
+            <dl class="metadata">
+              <div><dt>Run ID</dt><dd id="run-id"></dd></div>
+              <div><dt>Worker PID</dt><dd id="worker-pid"></dd></div>
+              <div><dt>Session ID</dt><dd id="session-id"></dd></div>
+            </dl>
+          </details>
+        </header>
+
+        <div class="detail-grid">
+          <section class="panel" aria-labelledby="activity-title">
+            <header class="section-head"><h2 id="activity-title">Activity</h2><span class="count" id="turn"></span></header>
+            <ol id="timeline" class="timeline" aria-label="Recent activity"></ol>
+          </section>
+          <section class="panel" aria-labelledby="evidence-title">
+            <header class="section-head"><h2 id="evidence-title">Verification</h2></header>
+            <div id="evidence" class="evidence"></div>
+          </section>
+        </div>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

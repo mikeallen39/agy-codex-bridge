@@ -35,7 +35,19 @@ Try a read-only request first.
 
 Run `agy agents` to check that Antigravity can discover the bundled agent. On Windows the launcher can find `agy.exe` in the standard Antigravity CLI installation directory. Set `AGY_BIN` to the executable path if your CLI is installed elsewhere and is unavailable on `PATH`. The bridge automatically finds native `codex.exe` on `PATH` or inside an npm installation accessible from `PATH` or the standard npm directory.
 
-### Installing from GitHub after npm publication
+## Monitor Codex tasks locally
+
+```bash
+agy-codex-bridge ui
+```
+
+Open the printed address to see progress from every bridge process using the same runs directory. Select a task to view recent activity, observed command exit codes, changed files, and Git status and diff statistics. Reload the page to reconnect and recover recorded history. The monitor is read-only and binds to `127.0.0.1`. Use `ui --port 4318` if you need a fixed port.
+
+Each `serve` process appends structured events to per-task JSONL files in `~/.agy-codex-bridge/runs/`. The monitor reads those records and streams changes to the browser. Start a new bridge session after upgrading to record new tasks. Run records persist until you remove them, and the most recent 150 activities per task are displayed.
+
+The monitor records command summaries and file paths by default. Raw task prompts, decision payloads, stdout, and stderr are omitted by default. You can opt in to bounded Codex output and diagnostics for non-ephemeral sessions. With a remote bridge, run the monitor on the same host and use SSH port forwarding to view it locally.
+
+## Installing from GitHub after npm publication
 
 After publishing the package to npm, set `command` to `"npx"` and `args` to `["-y", "agy-codex-bridge", "serve"]` for both the default server in `mcp_config.json` and the dedicated server in `agents/agy-codex-bridge-planner.md`. Push that configuration to GitHub so Antigravity can fetch the MCP executable from npm.
 
@@ -138,6 +150,9 @@ The merge flow uses local Git and the repository's Git identity. Preparing a can
 
 - `CODEX_BIN` overrides automatic Codex discovery. On Windows, set it to the native `codex.exe` path if your installation uses a custom location.
 - `CODEX_BRIDGE_ALLOWED_ROOTS`: List of allowed root directories. Separate paths with commas, semicolons on Windows, or colons on macOS and Linux. When set, the bridge rejects any `cwd` outside these roots.
+- `CODEX_BRIDGE_RUNS_DIR` overrides the monitor's JSONL directory. Set the same directory for `serve` and `ui`.
+- `CODEX_BRIDGE_MONITOR=off` turns off event recording in `serve`.
+- `CODEX_BRIDGE_MONITOR_OUTPUT=1` records bounded Codex messages, stdout, and stderr for non-ephemeral runs. Treat those records as sensitive.
 
 ## Security Notes
 

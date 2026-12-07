@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { captureWorkingTree, collectGitSummary, compareWorkingTrees } from "../git/diff.js";
+import { BRIDGE_VERSION } from "../version.js";
 import { CodexEventReader } from "./events.js";
 import { resolveCodexExecutable } from "./executable.js";
 import { appendBounded, stopProcessTree } from "./process.js";
@@ -46,6 +47,7 @@ interface TurnOptions {
   signal: AbortSignal;
   onProgress(progress: CodexProgress): void;
   onSession(sessionId: string): void;
+  onSpawn(pid: number): void;
   onDecisions(decisions: CodexDecision[]): void;
   onControls(controls: AppServerControls): void;
 }
@@ -61,6 +63,7 @@ export async function runAppServerTurn(options: TurnOptions): Promise<CodexExecR
     stdio: ["pipe", "pipe", "pipe"],
     detached: process.platform !== "win32",
   });
+  if (child.pid) options.onSpawn(child.pid);
   const events = new CodexEventReader(options.onProgress);
   const pending = new Map<RpcId, (message: RpcMessage) => void>();
   const decisions = new Map<string, { request: RpcMessage; decision: CodexDecision }>();
@@ -223,7 +226,7 @@ export async function runAppServerTurn(options: TurnOptions): Promise<CodexExecR
   signal.addEventListener("abort", stop, { once: true });
 
   try {
-    await rpc("initialize", { clientInfo: { name: "agy-codex-bridge", version: "0.4.0" }, capabilities: { experimentalApi: true } });
+    await rpc("initialize", { clientInfo: { name: "agy-codex-bridge", version: BRIDGE_VERSION }, capabilities: { experimentalApi: true } });
     send({ method: "initialized", params: {} });
     const cwd = request.cwd;
     const approvalPolicy = "on-request";

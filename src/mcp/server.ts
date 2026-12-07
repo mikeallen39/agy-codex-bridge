@@ -4,6 +4,8 @@ import { z } from "zod";
 import { formatExecResultForMcp } from "../codex/adapter.js";
 import { CodexJobManager, type Job } from "../codex/jobs.js";
 import type { CodexExecResult } from "../codex/types.js";
+import { createRunJournal } from "../monitor/journal.js";
+import { BRIDGE_VERSION } from "../version.js";
 import { worktreeRoot } from "../git/worktree.js";
 import {
   parseAllowedRootsFromEnv,
@@ -79,11 +81,11 @@ export async function startMcpServer(): Promise<void> {
   const allowedRoots = parseAllowedRootsFromEnv(
     process.env.CODEX_BRIDGE_ALLOWED_ROOTS
   );
-  const manager = new CodexJobManager();
+  const manager = new CodexJobManager(process.env.CODEX_BRIDGE_MONITOR === "off" ? undefined : createRunJournal());
 
   const server = new McpServer({
     name: "agy-codex-bridge",
-    version: "0.4.0",
+    version: BRIDGE_VERSION,
   });
 
   server.tool(

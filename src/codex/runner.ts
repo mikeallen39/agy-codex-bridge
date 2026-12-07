@@ -11,6 +11,7 @@ interface RunOptions {
   signal?: AbortSignal;
   onProgress?: (progress: CodexProgress) => void;
   onSession?: (sessionId: string) => void;
+  onSpawn?: (pid: number) => void;
 }
 
 export async function runCodexCommand(
@@ -31,6 +32,7 @@ export async function runCodexCommand(
       stdio: ["ignore", "pipe", "pipe"],
       detached: process.platform !== "win32",
     });
+    if (child.pid) options.onSpawn?.(child.pid);
 
     let stdout = "";
     let stderr = "";

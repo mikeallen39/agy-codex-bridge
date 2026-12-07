@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import {
   createJobWorktree, mergeReviewedWorktree, prepareWorktreeMerge, removeJobWorktree, type JobWorktree,
 } from "../git/worktree.js";
+import { monitorEvidence, monitorProgress, type RunJournal, type RunWriter } from "../monitor/journal.js";
 import { appendCheckpointInstructions, buildExecArgs, buildResumeArgs, buildReviewArgs, buildStructuredPrompt } from "./adapter.js";
 import { runAppServerTurn, type AppServerControls } from "./app-server.js";
 import { runCodexCommand } from "./runner.js";
@@ -31,14 +32,17 @@ interface Record {
   controller?: AbortController;
   controls?: AppServerControls;
   worktreeOperation?: boolean;
+  write?: RunWriter;
 }
 
 export class CodexJobManager {
   private readonly jobs = new Map<string, Record>();
   private readonly merging = new Set<string>();
 
+  constructor(private readonly journal?: RunJournal) {}
+
   executeSync(req: CodexTaskRequest) {
-    return runCodexCommand(buildExecArgs(req), req.cwd, req.timeoutSec);
+    return this.runSync("Task", buildExecArgs(req), req.cwd, req.timeoutSec, req.ephemeral === false);
   }
 
   resumeSync(req: CodexResumeRequest) {
@@ -47,11 +51,30 @@ export class CodexJobManager {
         throw new Error("Use continue_codex_task with the tracked job ID and workspace.");
       }
     }
-    return runCodexCommand(buildResumeArgs(req), req.cwd, req.timeoutSec);
+    return this.runSync("Resume", buildResumeArgs(req), req.cwd, req.timeoutSec, true);
   }
 
   reviewSync(req: CodexReviewRequest) {
-    return runCodexCommand(buildReviewArgs(req), req.cwd, req.timeoutSec ?? 180);
+    return this.runSync("Review", buildReviewArgs(req), req.cwd, req.timeoutSec ?? 180);
+  }
+
+  private async runSync(operation: string, args: string[], cwd: string, timeoutSec?: number, outputAllowed = false) {
+    const write = this.journal?.(`run_${randomBytes(6).toString("hex")}`);
+    const includeOutput = outputAllowed && process.env.CODEX_BRIDGE_MONITOR_OUTPUT === "1";
+    write?.({ type: "started", cwd, project: cwd, backend: "exec", turn: 1, operation, writerPid: process.pid });
+    try {
+      const result = await runCodexCommand(args, cwd, timeoutSec, undefined, {
+        onProgress: (progress) => write?.({ type: "progress", progress: monitorProgress(progress, includeOutput) }),
+        onSession: (sessionId) => write?.({ type: "session", sessionId }),
+        onSpawn: (pid) => write?.({ type: "process", pid }),
+      });
+      const status = result.timedOut ? "timed_out" : result.exitCode === 0 ? "completed" : "failed";
+      write?.({ type: "finished", status, evidence: monitorEvidence(result, includeOutput) });
+      return result;
+    } catch (error) {
+      write?.({ type: "finished", status: "failed" });
+      throw error;
+    }
   }
 
   async startAsync(req: CodexTaskRequest, options: StartOptions = {}): Promise<Job> {
@@ -74,6 +97,7 @@ export class CodexJobManager {
       job,
       request: { ...req, cwd, ephemeral: req.checkpointConditions?.length ? false : req.ephemeral ?? true },
       changed: new EventEmitter(),
+      write: this.journal?.(job.id),
     };
     record.changed.setMaxListeners(0);
     this.jobs.set(job.id, record);
@@ -93,7 +117,7 @@ export class CodexJobManager {
   }
 
   private launch(record: Record, followUp?: string): void {
-    const { job, request } = record;
+    const { job, request, write } = record;
     const controller = new AbortController();
     record.controller = controller;
     const previousSession = followUp ? job.sessionId : undefined;
@@ -106,15 +130,23 @@ export class CodexJobManager {
     job.progress = [];
     job.decisions = [];
     job.status = "running";
+    const includeOutput = request.ephemeral === false && process.env.CODEX_BRIDGE_MONITOR_OUTPUT === "1";
+    write?.({
+      type: "started", cwd: job.cwd, project: job.worktree?.root ?? job.cwd, backend: job.backend,
+      turn: job.turn, operation: "Task", writerPid: process.pid,
+    });
     const onProgress = (progress: CodexProgress) => {
       if (job.progress.length >= 25) job.progress.shift();
       job.progress.push(progress);
+      write?.({ type: "progress", progress: monitorProgress(progress, includeOutput) });
       this.notify(record);
     };
     const onSession = (sessionId: string) => {
       job.sessionId = sessionId;
+      write?.({ type: "session", sessionId });
       this.notify(record);
     };
+    const onSpawn = (pid: number) => write?.({ type: "process", pid });
     const signal = controller.signal;
     let prompt = buildStructuredPrompt(request);
     if (followUp) {
@@ -124,17 +156,21 @@ export class CodexJobManager {
     }
     const run = job.backend === "app-server"
       ? runAppServerTurn({
-        request, prompt, sessionId: previousSession, signal, onProgress, onSession,
+        request, prompt, sessionId: previousSession, signal, onProgress, onSession, onSpawn,
         onControls: (controls) => { record.controls = controls; },
         onDecisions: (decisions: CodexDecision[]) => {
           job.decisions = decisions;
-          if (!signal.aborted) job.status = decisions.length ? "awaiting_decision" : "running";
+          const next = decisions.length ? "awaiting_decision" : "running";
+          if (!signal.aborted && job.status !== next) {
+            job.status = next;
+            write?.({ type: "state", status: next });
+          }
           this.notify(record);
         },
       })
       : runCodexCommand(previousSession
         ? buildResumeArgs({ ...request, sessionId: previousSession, prompt })
-        : buildExecArgs(request), job.cwd, request.timeoutSec ?? 600, undefined, { signal, onProgress, onSession });
+        : buildExecArgs(request), job.cwd, request.timeoutSec ?? 600, undefined, { signal, onProgress, onSession, onSpawn });
 
     void run.then((result) => {
       job.result = result;
@@ -157,6 +193,7 @@ export class CodexJobManager {
       record.controls = undefined;
       job.finishedAt = new Date().toISOString();
       job.decisions = [];
+      write?.({ type: "finished", status: job.status, evidence: job.result && monitorEvidence(job.result, includeOutput) });
       this.notify(record);
     });
     this.notify(record);
@@ -185,6 +222,7 @@ export class CodexJobManager {
     const record = this.get(id);
     if (record.controller && !record.controller.signal.aborted) {
       record.job.status = "cancelling";
+      record.write?.({ type: "state", status: "cancelling" });
       record.controller.abort();
       this.notify(record);
     }
