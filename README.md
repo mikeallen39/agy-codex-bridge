@@ -122,6 +122,12 @@ Add to your project's `.agents/mcp_config.json` or global `~/.gemini/config/mcp_
 }
 ```
 
+## Run SSH commands with Codex
+
+For a task that needs to run SSH, use `/codex-delegate` with your usual local workspace and the SSH destination in the task. The skill delegates through `start_codex_task` with `backend: "app-server"`, including short SSH checks. Codex runs the SSH command from the local workspace.
+
+If the sandbox blocks SSH access, Codex can request approval for the exact command. Review it in the main conversation and reply there. The worker relays the decision to the same App Server job. Use a destination that already works in your OpenSSH client.
+
 ## Exposed MCP Tools
 
 | Tool | Purpose |
