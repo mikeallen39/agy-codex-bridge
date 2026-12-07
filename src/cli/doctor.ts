@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { resolveCodexExecutable } from "../codex/executable.js";
 
 interface CheckResult {
   name: string;
@@ -34,7 +35,7 @@ export function runDoctor(targetDir: string = process.cwd()): number {
   });
 
   // 2. Codex CLI availability
-  const codexBin = process.env.CODEX_BIN || "codex";
+  const codexBin = resolveCodexExecutable();
   const codexRes = tryCommand(codexBin, ["--version"]);
   checks.push({
     name: `Codex CLI (${codexBin})`,

@@ -33,7 +33,7 @@ Try a read-only request first.
 
 > Inspect how this project runs tests. Delegate a read-only check to Codex and report the test entry point and acceptance criteria.
 
-Run `agy agents` to check that Antigravity can discover the bundled agent. On Windows the launcher can find `agy.exe` in the standard Antigravity CLI installation directory. Set `AGY_BIN` to the executable path if your CLI is installed elsewhere and is unavailable on `PATH`. If Windows only exposes Codex through a command shim, set `CODEX_BIN` to the native `codex.exe` path.
+Run `agy agents` to check that Antigravity can discover the bundled agent. On Windows the launcher can find `agy.exe` in the standard Antigravity CLI installation directory. Set `AGY_BIN` to the executable path if your CLI is installed elsewhere and is unavailable on `PATH`. The bridge automatically finds native `codex.exe` on `PATH` or inside an npm installation accessible from `PATH` or the standard npm directory.
 
 ### Installing from GitHub after npm publication
 
@@ -116,7 +116,7 @@ Execution results include both readable output and structured MCP data. Use `com
 
 ## Environment Variables
 
-- `CODEX_BIN`: Override the path to the `codex` executable (default: `codex`).
+- `CODEX_BIN` overrides automatic Codex discovery. On Windows, set it to the native `codex.exe` path if your installation uses a custom location.
 - `CODEX_BRIDGE_ALLOWED_ROOTS`: List of allowed root directories. Separate paths with commas, semicolons on Windows, or colons on macOS and Linux. When set, the bridge rejects any `cwd` outside these roots.
 
 ## Security Notes

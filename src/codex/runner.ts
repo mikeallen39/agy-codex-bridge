@@ -8,6 +8,7 @@ import {
   buildReviewArgs,
 } from "./adapter.js";
 import { CodexEventReader } from "./events.js";
+import { resolveCodexExecutable } from "./executable.js";
 import type {
   AsyncCodexJob,
   CodexExecResult,
@@ -29,7 +30,7 @@ export async function runCodexCommand(
   args: string[],
   cwd: string,
   timeoutSec: number = DEFAULT_TIMEOUT_SEC,
-  codexBin: string = process.env.CODEX_BIN || "codex"
+  codexBin: string = resolveCodexExecutable()
 ): Promise<CodexExecResult> {
   const before = await captureWorkingTree(cwd);
   const startedAt = Date.now();
